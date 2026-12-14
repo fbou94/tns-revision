@@ -41,6 +41,7 @@ export function creerDossier(d) {
     activite: d.activite || d.regime || 'commerciale',
     anneeRevision: d.anneeRevision || new Date().getFullYear() - 1,
     revenu: d.revenu || 0,
+    remuneration: d.remuneration ?? null,
     activite: d.activite || 'commerciale',
     imposition: d.imposition || 'IR',
     categorieJuridique: d.categorieJuridique || 'EI',

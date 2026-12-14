@@ -12,6 +12,7 @@ export function renderRapports(container) {
   const r = rapprochement(d);
   const sim = chargerCacheApi().get(cleCache(d.id, {
     chiffreAffaires: d.revenu,
+    remuneration: d.remuneration || 0,
     activite: d.activite || 'commerciale',
     imposition: d.imposition || 'IR',
     dateCreation: d.dateCreation ? `${d.dateCreation.split('-').reverse().join('/')}` : null,

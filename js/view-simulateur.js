@@ -2,7 +2,7 @@ import { h, panel, table, alert, empty, toast } from './ui.js';
 import { getDossierActif, majDossier } from './store.js';
 import { renderDossierActif } from './view-dossiers.js';
 import { echeancierPrevisionnel, fmtEUR, fmtTaux } from './moteur.js';
-import { simulerViaApi, construireSituation, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
+import { simulerViaApi, construireSituation, estimerTotalePourNet, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
 
 const CACHE_KEY = 'ie-api-cache-v1';
 
@@ -26,6 +26,7 @@ export function renderSimulateur(container, onChange) {
   }
 
   const ca = h('input', { type: 'number', id: 's-ca', min: '0', step: '100', value: String(d.revenu || '') });
+  const remuneration = h('input', { type: 'number', id: 's-rem', min: '0', step: '100', value: String(d.remuneration ?? ''), placeholder: '0' });
   const activite = h('select', { id: 's-activite' },
     Object.entries(ACTIVITES).map(([k, v]) => h('option', { value: k, selected: k === (d.activite || 'commerciale') ? 'selected' : null }, v.label)));
   const imposition = h('select', { id: 's-imposition' },
@@ -39,14 +40,27 @@ export function renderSimulateur(container, onChange) {
   const conjoint = h('input', { type: 'checkbox', id: 's-conjoint', checked: d.conjointCollaborateur ? 'checked' : null });
   const avancee = h('textarea', { id: 's-avancee', rows: '3', placeholder: '{"entreprise . zone": "ZRR"} — toute règle publicodes du modèle officiel', style: 'width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:8px' }, d.situationAvancee || '');
 
+  const fieldCa = h('div', { class: 'field', id: 'f-ca' }, h('label', {}, 'Chiffre d’affaires annuel (€) — régime IR'), ca);
+  const fieldCharges = h('div', { class: 'field', id: 'f-charges' }, h('label', {}, 'Charges professionnelles annuelles (€) — régime IR'), charges);
+  const fieldRem = h('div', { class: 'field', id: 'f-rem' }, h('label', {}, 'Rémunération totale du dirigeant (€/an) — régime IS'), remuneration);
+  function majChampsImposition() {
+    const isIS = imposition.value === 'IS';
+    fieldCa.style.display = isIS ? 'none' : '';
+    fieldCharges.style.display = isIS ? 'none' : '';
+    fieldRem.style.display = isIS ? '' : 'none';
+    assistant.style.display = isIS ? '' : 'none';
+  }
+  imposition.addEventListener('change', majChampsImposition);
+
   const form = panel('Paramètres de la simulation',
     'Calcul effectué exclusivement par l’API officielle URSSAF (mon-entreprise.urssaf.fr, moteur publicodes modele-ti). Aucun moteur local : en cas d’erreur API, aucune estimation n’est affichée.',
     h('div', { class: 'form-grid' },
-      h('div', { class: 'field' }, h('label', {}, 'Chiffre d’affaires / revenu annuel (€)'), ca),
+      fieldCa,
+      fieldCharges,
+      fieldRem,
       h('div', { class: 'field' }, h('label', {}, 'Nature de l’activité'), activite),
       h('div', { class: 'field' }, h('label', {}, 'Imposition'), imposition),
       h('div', { class: 'field' }, h('label', {}, 'Date de création de l’entreprise'), dateCreation),
-      h('div', { class: 'field' }, h('label', {}, 'Charges professionnelles annuelles (€)'), charges),
       h('div', { class: 'field' }, h('label', {}, 'Catégorie juridique'), catJur),
       h('div', { class: 'field' }, h('label', {}, 'SIREN'), siren),
       h('div', { class: 'field' }, h('label', {}, 'Conjoint collaborateur'), conjoint)),
@@ -54,12 +68,35 @@ export function renderSimulateur(container, onChange) {
       h('summary', { class: 'muted', style: 'cursor:pointer' }, 'Situation avancée (JSON publicodes — toutes les règles du modèle officiel : zone ZRR, alsace-moselle, saisonnière, RSA… )'),
       avancee));
 
+  const netInput = h('input', { type: 'number', id: 's-net', min: '0', step: '100', placeholder: 'ex. 40000' });
+  const btnConvertir = h('button', { class: 'btn ghost' }, 'Calculer le brut social via l’API');
+  btnConvertir.addEventListener('click', async () => {
+    const net = parseFloat(netInput.value) || 0;
+    if (net <= 0) { toast('Saisissez une rémunération nette positive', 'error'); return; }
+    btnConvertir.disabled = true;
+    try {
+      const res = await estimerTotalePourNet(net, lireInputs());
+      remuneration.value = String(Math.round(res.totale));
+      toast(`Rémunération totale estimée : ${fmtEUR(res.totale)} (net visé ${fmtEUR(net)}, ${res.appels} appel(s) API)`, 'ok');
+    } catch (err) {
+      toast(`Conversion impossible : ${err.message}`, 'error');
+    } finally {
+      btnConvertir.disabled = false;
+    }
+  });
+  const assistant = panel('Assistant de saisie — rémunération dirigeant (IS)',
+    'À l’IS, l’API attend la rémunération totale (total chargé). Indiquez la rémunération nette souhaitée : l’API officielle calcule la totale correspondante (brut social).',
+    h('div', { class: 'form-grid' },
+      h('div', { class: 'field' }, h('label', {}, 'Rémunération nette souhaitée (€/an)'), netInput)),
+    h('div', { class: 'actions' }, btnConvertir));
+
   const resultats = h('div', {});
-  container.append(form, resultats);
+  container.append(form, assistant, resultats);
 
   function lireInputs() {
     return {
       chiffreAffaires: parseFloat(ca.value) || 0,
+      remuneration: parseFloat(remuneration.value) || 0,
       activite: activite.value,
       imposition: imposition.value,
       dateCreation: dateCreation.value ? `${dateCreation.value.split('-').reverse().join('/')}` : null,
@@ -80,7 +117,7 @@ export function renderSimulateur(container, onChange) {
         return;
       }
     }
-    majDossier(d.id, { revenu: inputs.chiffreAffaires, activite: inputs.activite, imposition: inputs.imposition, dateCreation: dateCreation.value, acre: inputs.acre, charges: inputs.charges, categorieJuridique: inputs.categorieJuridique, conjointCollaborateur: inputs.conjointCollaborateur, situationAvancee: inputs.situationAvancee });
+    majDossier(d.id, { revenu: inputs.chiffreAffaires, remuneration: inputs.remuneration, activite: inputs.activite, imposition: inputs.imposition, dateCreation: dateCreation.value, acre: inputs.acre, charges: inputs.charges, categorieJuridique: inputs.categorieJuridique, conjointCollaborateur: inputs.conjointCollaborateur, situationAvancee: inputs.situationAvancee });
     resultats.replaceChildren(alert('Appel de l’API officielle URSSAF en cours…', 'info'));
 
     const cle = cleCache(d.id, inputs);
@@ -109,7 +146,8 @@ export function renderSimulateur(container, onChange) {
 
     const total = res.total;
     const mensuel = Math.round((total / 12) * 100) / 100;
-    const tauxEffectif = inputs.chiffreAffaires > 0 ? total / inputs.chiffreAffaires : 0;
+    const base = inputs.imposition === 'IS' ? inputs.remuneration : inputs.chiffreAffaires;
+    const tauxEffectif = base > 0 ? total / base : 0;
 
     const cards = h('div', { class: 'cards' },
       h('div', { class: 'card' }, h('div', { class: 'label' }, 'Total annuel'), h('div', { class: 'value' }, fmtEUR(total)), h('div', { class: 'sub' }, 'API officielle URSSAF')),
@@ -139,6 +177,7 @@ export function renderSimulateur(container, onChange) {
 
   form.append(h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, 'Calculer via l’API URSSAF')));
 
+  majChampsImposition();
   const cleInitiale = cleCache(d.id, lireInputs());
   if (chargerCacheApi().has(cleInitiale)) {
     lancer();

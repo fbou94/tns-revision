@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { echeancierPrevisionnel } from '../js/moteur.js';
 import { parseEcheancierTexte, parseMontant, detecterNature } from '../js/view-echeancier.js';
-import { construireSituation, parserReponseApi, simulerViaApi, EXPRESSIONS } from '../js/api-officielle.js';
+import { construireSituation, parserReponseApi, simulerViaApi, corrigerTotale, EXPRESSIONS } from '../js/api-officielle.js';
 
 test('échéancier trimestriel = 4 prélèvements dont le total == cotisations', () => {
   const ech = echeancierPrevisionnel(10000.01, 2026);
@@ -49,19 +49,37 @@ test('parseEcheancierTexte signale un texte vide', () => {
   assert.equal(avertissements.length, 1);
 });
 
-test('construireSituation mappe toutes les options vers la situation publicodes', () => {
+test('construireSituation mappe toutes les options IR vers la situation publicodes', () => {
   const s = construireSituation({
     chiffreAffaires: 80000,
+    charges: 20000,
     activite: 'liberale',
-    imposition: 'IS',
+    imposition: 'IR',
     dateCreation: '15/03/2024',
     acre: true,
   });
   assert.equal(s["entreprise . chiffre d'affaires"], '80000 €/an');
+  assert.equal(s['entreprise . charges'], '20000 €/an');
   assert.equal(s['entreprise . activité'], "'libérale'");
-  assert.equal(s['entreprise . imposition'], "'IS'");
+  assert.equal(s['entreprise . imposition'], "'IR'");
   assert.equal(s['entreprise . date de création'], '15/03/2024');
   assert.equal(s['indépendant . cotisations et contributions . cotisations . exonérations . Acre'], 'oui');
+  assert.equal(s['dirigeant . rémunération . totale'], undefined);
+});
+
+test('construireSituation à l’IS pilote par la rémunération du dirigeant (pas de CA/charges)', () => {
+  const s = construireSituation({
+    chiffreAffaires: 80000,
+    charges: 20000,
+    remuneration: 60000,
+    activite: 'commerciale',
+    imposition: 'IS',
+    acre: false,
+  });
+  assert.equal(s['entreprise . imposition'], "'IS'");
+  assert.equal(s['dirigeant . rémunération . totale'], '60000 €/an');
+  assert.equal(s["entreprise . chiffre d'affaires"], undefined);
+  assert.equal(s['entreprise . charges'], undefined);
 });
 
 test('construireSituation sans date de création ni ACRE', () => {
@@ -93,13 +111,19 @@ test('parserReponseApi extrait les montants dans l’ordre des expressions', () 
   const { lignes, total, infos } = parserReponseApi(fake);
   assert.equal(total, 100);
   assert.equal(lignes.length, EXPRESSIONS.length - 1 - infos.length);
-  assert.equal(infos.length, 2);
+  assert.equal(infos.length, 4);
   assert.equal(lignes[0].montant, 200);
   assert.equal(lignes[0].nature, 'Maladie-maternité');
 });
 
 test('parserReponseApi rejette une réponse invalide', () => {
   assert.throws(() => parserReponseApi({ foo: 1 }));
+});
+
+test('corrigerTotale ajuste la rémunération totale vers le net cible', () => {
+  assert.equal(corrigerTotale(58000, 40000, 45000), 63000);
+  assert.equal(corrigerTotale(58000, 45000, 45000), 58000);
+  assert.equal(corrigerTotale(1000, 2000, 0), 0);
 });
 
 test('simulerViaApi réessaie après un 429 puis réussit', async () => {

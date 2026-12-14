@@ -8,7 +8,7 @@ const SCENARIOS = [
   { nom: 'Commerçant IR CA 50 000 €', inputs: { chiffreAffaires: 50000, activite: 'commerciale', imposition: 'IR', acre: false } },
   { nom: 'Commerçant IR CA 120 000 €', inputs: { chiffreAffaires: 120000, activite: 'commerciale', imposition: 'IR', acre: false } },
   { nom: 'Libéral IR CA 80 000 €', inputs: { chiffreAffaires: 80000, activite: 'liberale', imposition: 'IR', acre: false } },
-  { nom: 'Commerçant IS CA 60 000 € + charges 20 000 €', inputs: { chiffreAffaires: 60000, charges: 20000, activite: 'commerciale', imposition: 'IS', acre: false } },
+  { nom: 'EURL IS rémunération dirigeant 60 000 €', inputs: { remuneration: 60000, activite: 'commerciale', imposition: 'IS', categorieJuridique: 'EURL', acre: false } },
   { nom: 'Commerçant IR CA 40 000 € + ACRE', inputs: { chiffreAffaires: 40000, activite: 'commerciale', imposition: 'IR', acre: true } },
   { nom: 'EI créée en 2026 (ACRE auto via date)', inputs: { chiffreAffaires: 70000, activite: 'commerciale', imposition: 'IR', acre: false, dateCreation: '01/01/2026' } },
 ];
