@@ -76,7 +76,7 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function simulerViaApi(inputs, { fetchImpl = fetch, maxRetries = 3, delaiBaseMs = 1000 } = {}) {
+export async function simulerViaApi(inputs, { fetchImpl = fetch, maxRetries = 1, delaiBaseMs = 2000 } = {}) {
   const body = {
     expressions: EXPRESSIONS.map((e) => e.rule),
     situation: construireSituation(inputs),
@@ -96,7 +96,7 @@ export async function simulerViaApi(inputs, { fetchImpl = fetch, maxRetries = 3,
     dernierStatut = resp.status;
     if (resp.status === 429 && tentative < maxRetries) {
       const retryAfter = parseInt(resp.headers?.get?.('retry-after'), 10);
-      const delai = Number.isFinite(retryAfter) ? retryAfter * 1000 : delaiBaseMs * 2 ** tentative;
+      const delai = Math.min(Number.isFinite(retryAfter) ? retryAfter * 1000 : delaiBaseMs * 2 ** tentative, 10000);
       await sleep(delai);
       continue;
     }

@@ -4,7 +4,14 @@ import { renderDossierActif } from './view-dossiers.js';
 import { calculerCotisations, echeancierPrevisionnel, fmtEUR, fmtTaux } from './moteur.js';
 import { simulerViaApi, construireSituation, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
 
-const cacheApi = new Map();
+const CACHE_KEY = 'ie-api-cache-v1';
+
+function chargerCache() {
+  try { return new Map(JSON.parse(localStorage.getItem(CACHE_KEY) || '[]')); } catch { return new Map(); }
+}
+function sauverCache(cache) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify([...cache].slice(-50))); } catch { /* stockage plein */ }
+}
 
 export function renderSimulateur(container, onChange) {
   container.replaceChildren();
@@ -87,14 +94,16 @@ export function renderSimulateur(container, onChange) {
     let res;
     if (source === 'api') {
       const cle = d.id + '|' + JSON.stringify(construireSituation(inputs));
-      const enCache = cacheApi.get(cle);
+      const cache = chargerCache();
+      const enCache = cache.get(cle);
       if (enCache) {
         res = enCache;
-        toast('Résultat repris du cache local (évite un nouvel appel API)', '');
+        toast('Résultat repris du cache local (aucun appel API)', '');
       } else {
         try {
           res = await simulerViaApi(inputs);
-          cacheApi.set(cle, res);
+          cache.set(cle, res);
+          sauverCache(cache);
           toast('Calcul effectué via l’API officielle URSSAF', 'ok');
         } catch (err) {
           toast(`API officielle indisponible (${err.message}) — repli sur le moteur local embarqué`, 'error');
@@ -139,5 +148,15 @@ export function renderSimulateur(container, onChange) {
   }
 
   form.append(h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, 'Calculer les cotisations')));
-  lancer();
+
+  const inputsInitiaux = lireInputs();
+  const cleInitiale = d.id + '|' + JSON.stringify(construireSituation(inputsInitiaux));
+  const enCache = chargerCache().has(cleInitiale);
+  if (source === 'local' || enCache) {
+    lancer();
+  } else {
+    resultats.replaceChildren(panel('Simulation prête',
+      'Aucun appel à l’API URSSAF n’est lancé automatiquement (évite les erreurs 429). Cliquez sur « Calculer les cotisations » pour appeler le moteur officiel ; le résultat est ensuite mis en cache.',
+      empty('En attente de calcul', 'Calculer maintenant', lancer)));
+  }
 }

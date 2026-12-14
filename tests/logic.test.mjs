@@ -138,7 +138,7 @@ test('simulerViaApi réessaie après un 429 puis réussit', async () => {
     }
     return { ok: true, json: async () => EXPRESSIONS.map((e, i) => ({ nodeValue: (i + 1) * 10 })) };
   };
-  const res = await simulerViaApi({ chiffreAffaires: 50000, activite: 'commerciale', imposition: 'IR', acre: false }, { fetchImpl, delaiBaseMs: 1 });
+  const res = await simulerViaApi({ chiffreAffaires: 50000, activite: 'commerciale', imposition: 'IR', acre: false }, { fetchImpl, maxRetries: 3, delaiBaseMs: 1 });
   assert.equal(appels.length, 3);
   assert.equal(res.source, 'api');
   assert.equal(res.tentatives, 3);
