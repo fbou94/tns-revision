@@ -98,11 +98,29 @@ test('construireSituation sans date de création ni ACRE', () => {
   assert.equal(s['entreprise . activité'], "'artisanale'");
 });
 
+test('construireSituation gère les options avancées (charges, catégorie juridique, SIREN, conjoint, JSON)', () => {
+  const s = construireSituation({
+    chiffreAffaires: 100000,
+    charges: 30000,
+    categorieJuridique: 'EURL',
+    siren: '123456789',
+    conjointCollaborateur: true,
+    acre: false,
+    situationAvancee: '{"entreprise . zone": "ZRR"}',
+  });
+  assert.equal(s['entreprise . charges'], '30000 €/an');
+  assert.equal(s['entreprise . catégorie juridique'], "'EURL'");
+  assert.equal(s['entreprise . SIREN'], '123456789');
+  assert.equal(s['indépendant . conjoint collaborateur'], 'oui');
+  assert.equal(s['entreprise . zone'], 'ZRR');
+});
+
 test('parserReponseApi extrait les montants dans l’ordre des expressions', () => {
   const fake = EXPRESSIONS.map((e, i) => ({ nodeValue: (i + 1) * 100 }));
-  const { lignes, total } = parserReponseApi(fake);
+  const { lignes, total, infos } = parserReponseApi(fake);
   assert.equal(total, 100);
-  assert.equal(lignes.length, EXPRESSIONS.length - 1);
+  assert.equal(lignes.length, EXPRESSIONS.length - 1 - infos.length);
+  assert.equal(infos.length, 2);
   assert.equal(lignes[0].montant, 200);
   assert.equal(lignes[0].nature, 'Maladie-maternité');
 });

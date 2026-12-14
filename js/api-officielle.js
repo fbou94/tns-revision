@@ -11,9 +11,17 @@ export const IMPOSITIONS = {
   IS: { label: 'Impôt sur les sociétés (IS)', valeur: "'IS'" },
 };
 
+export const CATEGORIES_JURIDIQUES = {
+  EI: { label: 'Entreprise individuelle (EI)', valeur: "'EI'" },
+  EURL: { label: 'EURL (gérant majoritaire)', valeur: "'EURL'" },
+};
+
 export const EXPRESSIONS = [
   { rule: 'indépendant . cotisations et contributions', label: 'Total cotisations et contributions' },
   { rule: 'indépendant . cotisations et contributions . cotisations . maladie-maternité', label: 'Maladie-maternité' },
+  { rule: 'indépendant . cotisations et contributions . cotisations . indemnités journalières', label: 'Indemnités journalières' },
+  { rule: 'dirigeant . indépendant . revenu professionnel', label: 'Revenu professionnel retenu', info: true },
+  { rule: 'indépendant . cotisations et contributions . Urssaf', label: 'Cotisations recouvrées par l’Urssaf', info: true },
   { rule: 'indépendant . cotisations et contributions . cotisations . allocations familiales', label: 'Allocations familiales' },
   { rule: 'indépendant . cotisations et contributions . cotisations . retraite . base', label: 'Retraite de base' },
   { rule: 'indépendant . cotisations et contributions . cotisations . retraite . complémentaire', label: 'Retraite complémentaire' },
@@ -27,10 +35,22 @@ export function construireSituation(inputs) {
     'entreprise . chiffre d\'affaires': `${Math.max(0, Math.round(inputs.chiffreAffaires || 0))} €/an`,
     'entreprise . activité': (ACTIVITES[inputs.activite] || ACTIVITES.commerciale).valeur,
     'entreprise . imposition': (IMPOSITIONS[inputs.imposition] || IMPOSITIONS.IR).valeur,
+    'entreprise . catégorie juridique': (CATEGORIES_JURIDIQUES[inputs.categorieJuridique] || CATEGORIES_JURIDIQUES.EI).valeur,
     'indépendant . cotisations et contributions . cotisations . exonérations . Acre': inputs.acre ? 'oui' : 'non',
+    'indépendant . conjoint collaborateur': inputs.conjointCollaborateur ? 'oui' : 'non',
   };
   if (inputs.dateCreation) {
     situation['entreprise . date de création'] = inputs.dateCreation;
+  }
+  if (inputs.charges != null && inputs.charges !== '') {
+    situation['entreprise . charges'] = `${Math.max(0, Math.round(inputs.charges))} €/an`;
+  }
+  if (inputs.siren) {
+    situation['entreprise . SIREN'] = inputs.siren;
+  }
+  if (inputs.situationAvancee) {
+    const avancee = typeof inputs.situationAvancee === 'string' ? JSON.parse(inputs.situationAvancee) : inputs.situationAvancee;
+    Object.assign(situation, avancee);
   }
   return situation;
 }
@@ -38,13 +58,18 @@ export function construireSituation(inputs) {
 export function parserReponseApi(json) {
   const valeurs = Array.isArray(json) ? json : json?.evaluations;
   if (!Array.isArray(valeurs)) throw new Error('Réponse API inattendue');
-  const lignes = EXPRESSIONS.map((e, i) => ({
+  const toutes = EXPRESSIONS.map((e, i) => ({
     code: e.rule,
     nature: e.label,
+    info: !!e.info,
     montant: Math.round((valeurs[i]?.nodeValue || 0) * 100) / 100,
   }));
-  const total = lignes[0]?.montant ?? 0;
-  return { lignes: lignes.slice(1), total };
+  const total = toutes[0]?.montant ?? 0;
+  return {
+    total,
+    lignes: toutes.slice(1).filter((l) => !l.info),
+    infos: toutes.slice(1).filter((l) => l.info),
+  };
 }
 
 function sleep(ms) {
@@ -65,8 +90,8 @@ export async function simulerViaApi(inputs, { fetchImpl = fetch, maxRetries = 3,
     });
     if (resp.ok) {
       const json = await resp.json();
-      const { lignes, total } = parserReponseApi(json);
-      return { lignes, total, source: 'api', tentatives: tentative + 1 };
+      const { lignes, total, infos } = parserReponseApi(json);
+      return { lignes, total, infos, source: 'api', tentatives: tentative + 1 };
     }
     dernierStatut = resp.status;
     if (resp.status === 429 && tentative < maxRetries) {
