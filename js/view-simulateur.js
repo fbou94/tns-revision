@@ -2,7 +2,8 @@ import { h, panel, table, alert, empty, toast } from './ui.js';
 import { getDossierActif, majDossier } from './store.js';
 import { renderDossierActif } from './view-dossiers.js';
 import { echeancierPrevisionnel, fmtEUR, fmtTaux } from './moteur.js';
-import { simulerViaApi, construireSituation, estimerTotalePourNet, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
+import { construireSituation, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
+import { simulerMoteurOfficiel, estimerTotalePourNetMoteur } from './moteur-officiel.js';
 
 const CACHE_KEY = 'ie-api-cache-v1';
 
@@ -53,7 +54,7 @@ export function renderSimulateur(container, onChange) {
   imposition.addEventListener('change', majChampsImposition);
 
   const form = panel('Paramètres de la simulation',
-    'Calcul effectué exclusivement par l’API officielle URSSAF (mon-entreprise.urssaf.fr, moteur publicodes modele-ti). Aucun moteur local : en cas d’erreur API, aucune estimation n’est affichée.',
+    'Calcul effectué par le moteur officiel URSSAF embarqué dans le navigateur (publicodes + modele-ti, mêmes règles que mon-entreprise.urssaf.fr) : aucun appel réseau, aucun rate limit. En cas d’erreur de chargement, aucune estimation n’est affichée.',
     h('div', { class: 'form-grid' },
       fieldCa,
       fieldCharges,
@@ -69,15 +70,15 @@ export function renderSimulateur(container, onChange) {
       avancee));
 
   const netInput = h('input', { type: 'number', id: 's-net', min: '0', step: '100', placeholder: 'ex. 40000' });
-  const btnConvertir = h('button', { class: 'btn ghost' }, 'Calculer le brut social via l’API');
+  const btnConvertir = h('button', { class: 'btn ghost' }, 'Calculer le brut social (moteur officiel)');
   btnConvertir.addEventListener('click', async () => {
     const net = parseFloat(netInput.value) || 0;
     if (net <= 0) { toast('Saisissez une rémunération nette positive', 'error'); return; }
     btnConvertir.disabled = true;
     try {
-      const res = await estimerTotalePourNet(net, lireInputs());
+      const res = await estimerTotalePourNetMoteur(net, lireInputs());
       remuneration.value = String(Math.round(res.totale));
-      toast(`Rémunération totale estimée : ${fmtEUR(res.totale)} (net visé ${fmtEUR(net)}, ${res.appels} appel(s) API)`, 'ok');
+      toast(`Rémunération totale estimée : ${fmtEUR(res.totale)} (net visé ${fmtEUR(net)})`, 'ok');
     } catch (err) {
       toast(`Conversion impossible : ${err.message}`, 'error');
     } finally {
@@ -85,7 +86,7 @@ export function renderSimulateur(container, onChange) {
     }
   });
   const assistant = panel('Assistant de saisie — rémunération dirigeant (IS)',
-    'À l’IS, l’API attend la rémunération totale (total chargé). Indiquez la rémunération nette souhaitée : l’API officielle calcule la totale correspondante (brut social).',
+    'À l’IS, le simulateur attend la rémunération totale (total chargé / brut social). Indiquez la rémunération nette souhaitée : le moteur officiel calcule la totale correspondante.',
     h('div', { class: 'form-grid' },
       h('div', { class: 'field' }, h('label', {}, 'Rémunération nette souhaitée (€/an)'), netInput)),
     h('div', { class: 'actions' }, btnConvertir));
@@ -118,7 +119,7 @@ export function renderSimulateur(container, onChange) {
       }
     }
     majDossier(d.id, { revenu: inputs.chiffreAffaires, remuneration: inputs.remuneration, activite: inputs.activite, imposition: inputs.imposition, dateCreation: dateCreation.value, acre: inputs.acre, charges: inputs.charges, categorieJuridique: inputs.categorieJuridique, conjointCollaborateur: inputs.conjointCollaborateur, situationAvancee: inputs.situationAvancee });
-    resultats.replaceChildren(alert('Appel de l’API officielle URSSAF en cours…', 'info'));
+    resultats.replaceChildren(alert('Calcul par le moteur officiel URSSAF en cours…', 'info'));
 
     const cle = cleCache(d.id, inputs);
     const cache = chargerCacheApi();
@@ -129,16 +130,16 @@ export function renderSimulateur(container, onChange) {
       toast('Résultat repris du cache (aucun appel API)', '');
     } else {
       try {
-        res = await simulerViaApi(inputs);
+        res = await simulerMoteurOfficiel(inputs);
         cache.set(cle, res);
         sauverCacheApi(cache);
-        toast('Calcul effectué via l’API officielle URSSAF', 'ok');
+        toast('Calcul effectué par le moteur officiel URSSAF (publicodes modele-ti embarqué)', 'ok');
       } catch (err) {
-        resultats.replaceChildren(panel('Échec de l’appel à l’API officielle URSSAF',
-          'Aucun calcul local n’est effectué : seul le moteur officiel fait foi. Réessayez dans quelques instants (les 429 sont un rate limit temporaire).',
+        resultats.replaceChildren(panel('Échec du chargement du moteur officiel URSSAF',
+          'Le moteur officiel (publicodes modele-ti via CDN) n’a pas pu être chargé. Vérifiez votre connexion, puis réessayez.',
           alert(`Erreur : ${err.message}`, 'error'),
           h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, 'Réessayer'))));
-        toast(`API URSSAF indisponible : ${err.message}`, 'error');
+        toast(`Moteur officiel indisponible : ${err.message}`, 'error');
         renderDossierActif();
         return;
       }
@@ -150,7 +151,7 @@ export function renderSimulateur(container, onChange) {
     const tauxEffectif = base > 0 ? total / base : 0;
 
     const cards = h('div', { class: 'cards' },
-      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Total annuel'), h('div', { class: 'value' }, fmtEUR(total)), h('div', { class: 'sub' }, 'API officielle URSSAF')),
+      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Total annuel'), h('div', { class: 'value' }, fmtEUR(total)), h('div', { class: 'sub' }, 'Moteur officiel URSSAF embarqué')),
       h('div', { class: 'card' }, h('div', { class: 'label' }, 'Mensualisé'), h('div', { class: 'value' }, fmtEUR(mensuel))),
       h('div', { class: 'card' }, h('div', { class: 'label' }, 'Taux effectif'), h('div', { class: 'value' }, fmtTaux(tauxEffectif))),
       ...(res.infos || []).map((i) => h('div', { class: 'card' }, h('div', { class: 'label' }, i.nature), h('div', { class: 'value', style: 'font-size:18px' }, fmtEUR(i.montant)))));
@@ -168,14 +169,14 @@ export function renderSimulateur(container, onChange) {
 
     resultats.replaceChildren(
       cards,
-      panel('Détail par nature de cotisation', 'Répartition du total entre les différentes cotisations et contributions (API officielle).',
+      panel('Détail par nature de cotisation', 'Répartition du total entre les différentes cotisations et contributions (moteur officiel URSSAF).',
         table([{ key: 'nature', label: 'Nature' }, { key: 'montant', label: 'Montant annuel', num: true }, { key: 'part', label: 'Part du total', num: true }], rows)),
       panel(`Échéancier prévisionnel ${d.anneeRevision}`, 'Prélèvements trimestriels URSSAF (5 fév. / 5 mai / 5 août / 5 nov.).',
         table([{ key: 'label', label: 'Échéance' }, { key: 'montant', label: 'Montant', num: true }], echRows)));
     renderDossierActif();
   }
 
-  form.append(h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, 'Calculer via l’API URSSAF')));
+  form.append(h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, 'Calculer (moteur officiel URSSAF)')));
 
   majChampsImposition();
   const cleInitiale = cleCache(d.id, lireInputs());
@@ -183,7 +184,7 @@ export function renderSimulateur(container, onChange) {
     lancer();
   } else {
     resultats.replaceChildren(panel('Simulation prête',
-      'Aucun appel à l’API URSSAF n’est lancé automatiquement. Cliquez sur « Calculer via l’API URSSAF » ; le résultat est ensuite mis en cache.',
+      'Aucun calcul n’est lancé automatiquement. Cliquez sur « Calculer » ; le résultat est mis en cache.',
       empty('En attente de calcul', 'Calculer maintenant', lancer)));
   }
 }

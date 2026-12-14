@@ -31,7 +31,7 @@ export function renderRapports(container) {
   const anomalies = [];
   if (!(d.echeancier || []).length) anomalies.push('Échéancier URSSAF non analysé.');
   if (!sim) {
-    anomalies.push('Simulation API non disponible : lancez d’abord le calcul dans l’onglet Simulateur (le rapport reprend le résultat en cache de l’API officielle).');
+    anomalies.push('Simulation non disponible : lancez d’abord le calcul dans l’onglet Simulateur (le rapport reprend le résultat en cache du moteur officiel).');
   } else if (Math.abs(totalUrssaf - sim.total) > Math.max(1, sim.total * 0.05)) {
     anomalies.push(`Écart > 5 % entre le total de l’échéancier (${fmtEUR(totalUrssaf)}) et la simulation API (${fmtEUR(sim.total)}).`);
   }
@@ -49,7 +49,7 @@ export function renderRapports(container) {
         h('dt', {}, 'Exercice révisé'), h('dd', {}, String(d.anneeRevision)),
         h('dt', {}, 'Nature d’activité'), h('dd', {}, d.activite || d.regime || 'commerciale'),
         h('dt', {}, 'Revenu N'), h('dd', {}, fmtEUR(d.revenu)),
-        h('dt', {}, 'Cotisations simulées N (API)'), h('dd', {}, sim ? fmtEUR(sim.total) : 'non calculée'),
+        h('dt', {}, 'Cotisations simulées N (moteur officiel)'), h('dd', {}, sim ? fmtEUR(sim.total) : 'non calculée'),
         h('dt', {}, 'Total échéancier URSSAF'), h('dd', {}, fmtEUR(totalUrssaf)),
         h('dt', {}, 'Provisions 486'), h('dd', {}, fmtEUR(totalProv)),
         h('dt', {}, 'Règlements URSSAF'), h('dd', {}, fmtEUR(totalReg)),
@@ -63,7 +63,7 @@ export function renderRapports(container) {
       table(
         [{ key: 'poste', label: 'Poste' }, { key: 'montant', label: 'Montant', num: true }],
         [
-          { poste: `Cotisations sociales estimées ${d.anneeRevision} (API URSSAF)`, montant: sim ? fmtEUR(sim.total) : '—' },
+          { poste: `Cotisations sociales estimées ${d.anneeRevision} (moteur officiel URSSAF)`, montant: sim ? fmtEUR(sim.total) : '—' },
           { poste: 'Cotisations déjà réglées à l’URSSAF', montant: fmtEUR(totalReg) },
           { poste: `Reste à régulariser`, montant: fmtEUR(totalUrssaf - totalReg), class: 'total' },
         ]),
