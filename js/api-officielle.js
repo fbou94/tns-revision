@@ -22,6 +22,7 @@ export const EXPRESSIONS = [
   { rule: 'indépendant . cotisations et contributions . cotisations . indemnités journalières', label: 'Indemnités journalières' },
   { rule: 'dirigeant . indépendant . revenu professionnel', label: 'Revenu professionnel retenu', info: true },
   { rule: 'indépendant . revenu brut', label: 'Revenu brut social (assiette)', info: true },
+  { rule: 'dirigeant . rémunération . nette', label: 'Rémunération nette du dirigeant', info: true },
   { rule: 'indépendant . cotisations et contributions . Urssaf', label: 'Cotisations recouvrées par l’Urssaf', info: true },
   { rule: 'indépendant . cotisations et contributions . cotisations . allocations familiales', label: 'Allocations familiales' },
   { rule: 'indépendant . cotisations et contributions . cotisations . retraite . base', label: 'Retraite de base' },

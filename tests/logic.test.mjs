@@ -111,7 +111,7 @@ test('parserReponseApi extrait les montants dans l’ordre des expressions', () 
   const { lignes, total, infos } = parserReponseApi(fake);
   assert.equal(total, 100);
   assert.equal(lignes.length, EXPRESSIONS.length - 1 - infos.length);
-  assert.equal(infos.length, 3);
+  assert.equal(infos.length, 4);
   assert.equal(lignes[0].montant, 200);
   assert.equal(lignes[0].nature, 'Maladie-maternité');
 });
