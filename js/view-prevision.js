@@ -24,6 +24,7 @@ export function renderPrevision(container, onChange) {
   async function lancer() {
     const inputs = {
       chiffreAffaires: parseFloat(revenu.value) || 0,
+      remuneration: parseFloat(revenu.value) || 0,
       activite: d.activite || 'commerciale',
       imposition: d.imposition || 'IR',
       dateCreation: d.dateCreation ? `${d.dateCreation.split('-').reverse().join('/')}` : null,

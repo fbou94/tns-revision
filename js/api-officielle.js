@@ -31,19 +31,24 @@ export const EXPRESSIONS = [
 ];
 
 export function construireSituation(inputs) {
+  const imposition = (IMPOSITIONS[inputs.imposition] || IMPOSITIONS.IR).valeur;
   const situation = {
-    'entreprise . chiffre d\'affaires': `${Math.max(0, Math.round(inputs.chiffreAffaires || 0))} €/an`,
     'entreprise . activité': (ACTIVITES[inputs.activite] || ACTIVITES.commerciale).valeur,
-    'entreprise . imposition': (IMPOSITIONS[inputs.imposition] || IMPOSITIONS.IR).valeur,
+    'entreprise . imposition': imposition,
     'entreprise . catégorie juridique': (CATEGORIES_JURIDIQUES[inputs.categorieJuridique] || CATEGORIES_JURIDIQUES.EI).valeur,
     'indépendant . cotisations et contributions . cotisations . exonérations . Acre': inputs.acre ? 'oui' : 'non',
     'indépendant . conjoint collaborateur': inputs.conjointCollaborateur ? 'oui' : 'non',
   };
+  if (imposition === "'IS'") {
+    situation['dirigeant . rémunération . totale'] = `${Math.max(0, Math.round(inputs.remuneration || 0))} €/an`;
+  } else {
+    situation['entreprise . chiffre d\'affaires'] = `${Math.max(0, Math.round(inputs.chiffreAffaires || 0))} €/an`;
+    if (inputs.charges != null && inputs.charges !== '') {
+      situation['entreprise . charges'] = `${Math.max(0, Math.round(inputs.charges))} €/an`;
+    }
+  }
   if (inputs.dateCreation) {
     situation['entreprise . date de création'] = inputs.dateCreation;
-  }
-  if (inputs.charges != null && inputs.charges !== '') {
-    situation['entreprise . charges'] = `${Math.max(0, Math.round(inputs.charges))} €/an`;
   }
   if (inputs.siren) {
     situation['entreprise . SIREN'] = inputs.siren;

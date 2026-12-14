@@ -49,19 +49,37 @@ test('parseEcheancierTexte signale un texte vide', () => {
   assert.equal(avertissements.length, 1);
 });
 
-test('construireSituation mappe toutes les options vers la situation publicodes', () => {
+test('construireSituation mappe toutes les options IR vers la situation publicodes', () => {
   const s = construireSituation({
     chiffreAffaires: 80000,
+    charges: 20000,
     activite: 'liberale',
-    imposition: 'IS',
+    imposition: 'IR',
     dateCreation: '15/03/2024',
     acre: true,
   });
   assert.equal(s["entreprise . chiffre d'affaires"], '80000 €/an');
+  assert.equal(s['entreprise . charges'], '20000 €/an');
   assert.equal(s['entreprise . activité'], "'libérale'");
-  assert.equal(s['entreprise . imposition'], "'IS'");
+  assert.equal(s['entreprise . imposition'], "'IR'");
   assert.equal(s['entreprise . date de création'], '15/03/2024');
   assert.equal(s['indépendant . cotisations et contributions . cotisations . exonérations . Acre'], 'oui');
+  assert.equal(s['dirigeant . rémunération . totale'], undefined);
+});
+
+test('construireSituation à l’IS pilote par la rémunération du dirigeant (pas de CA/charges)', () => {
+  const s = construireSituation({
+    chiffreAffaires: 80000,
+    charges: 20000,
+    remuneration: 60000,
+    activite: 'commerciale',
+    imposition: 'IS',
+    acre: false,
+  });
+  assert.equal(s['entreprise . imposition'], "'IS'");
+  assert.equal(s['dirigeant . rémunération . totale'], '60000 €/an');
+  assert.equal(s["entreprise . chiffre d'affaires"], undefined);
+  assert.equal(s['entreprise . charges'], undefined);
 });
 
 test('construireSituation sans date de création ni ACRE', () => {
