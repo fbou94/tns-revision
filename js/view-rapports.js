@@ -1,7 +1,8 @@
 import { h, panel, table, alert, empty } from './ui.js';
 import { getDossierActif } from './store.js';
-import { calculerCotisations, fmtEUR } from './moteur.js';
+import { fmtEUR } from './moteur.js';
 import { rapprochement, genererEcritures } from './view-compta.js';
+import { chargerCacheApi, cleCache } from './view-simulateur.js';
 
 export function renderRapports(container) {
   container.replaceChildren();
@@ -9,9 +10,18 @@ export function renderRapports(container) {
   if (!d) { container.append(panel('Rapports', '', empty('Sélectionnez un dossier client.'))); return; }
 
   const r = rapprochement(d);
-  const sim = calculerCotisations({
-    revenu: d.revenu, regime: d.regime, annee: d.anneeRevision, acre: d.acre, retraiteComplementaireTaux: d.retraiteComplementaireTaux,
-  });
+  const sim = chargerCacheApi().get(cleCache(d.id, {
+    chiffreAffaires: d.revenu,
+    activite: d.activite || 'commerciale',
+    imposition: d.imposition || 'IR',
+    dateCreation: d.dateCreation ? `${d.dateCreation.split('-').reverse().join('/')}` : null,
+    acre: !!d.acre,
+    charges: d.charges ?? null,
+    categorieJuridique: d.categorieJuridique || 'EI',
+    siren: d.siren || '',
+    conjointCollaborateur: !!d.conjointCollaborateur,
+    situationAvancee: d.situationAvancee || '',
+  }));
   const ecritures = genererEcritures(d);
   const totalUrssaf = (d.echeancier || []).reduce((s, l) => s + l.montant, 0);
   const totalReg = (d.compta?.reglements || []).reduce((s, e) => s + e.montant, 0);
@@ -19,8 +29,10 @@ export function renderRapports(container) {
 
   const anomalies = [];
   if (!(d.echeancier || []).length) anomalies.push('Échéancier URSSAF non analysé.');
-  if (Math.abs(totalUrssaf - sim.total) > Math.max(1, sim.total * 0.05)) {
-    anomalies.push(`Écart > 5 % entre le total de l’échéancier (${fmtEUR(totalUrssaf)}) et la simulation (${fmtEUR(sim.total)}).`);
+  if (!sim) {
+    anomalies.push('Simulation API non disponible : lancez d’abord le calcul dans l’onglet Simulateur (le rapport reprend le résultat en cache de l’API officielle).');
+  } else if (Math.abs(totalUrssaf - sim.total) > Math.max(1, sim.total * 0.05)) {
+    anomalies.push(`Écart > 5 % entre le total de l’échéancier (${fmtEUR(totalUrssaf)}) et la simulation API (${fmtEUR(sim.total)}).`);
   }
   for (const rat of ['N', 'N-1']) {
     const reste = (r.urssaf[rat] || 0) - (r.reglements[rat] || 0);
@@ -34,9 +46,9 @@ export function renderRapports(container) {
       h('dl', { class: 'kv' },
         h('dt', {}, 'Client'), h('dd', {}, `${d.nom}${d.siren ? ` — SIREN ${d.siren}` : ''}`),
         h('dt', {}, 'Exercice révisé'), h('dd', {}, String(d.anneeRevision)),
-        h('dt', {}, 'Régime'), h('dd', {}, d.regime),
+        h('dt', {}, 'Nature d’activité'), h('dd', {}, d.activite || d.regime || 'commerciale'),
         h('dt', {}, 'Revenu N'), h('dd', {}, fmtEUR(d.revenu)),
-        h('dt', {}, 'Cotisations simulées N'), h('dd', {}, fmtEUR(sim.total)),
+        h('dt', {}, 'Cotisations simulées N (API)'), h('dd', {}, sim ? fmtEUR(sim.total) : 'non calculée'),
         h('dt', {}, 'Total échéancier URSSAF'), h('dd', {}, fmtEUR(totalUrssaf)),
         h('dt', {}, 'Provisions 486'), h('dd', {}, fmtEUR(totalProv)),
         h('dt', {}, 'Règlements URSSAF'), h('dd', {}, fmtEUR(totalReg)),
@@ -50,7 +62,7 @@ export function renderRapports(container) {
       table(
         [{ key: 'poste', label: 'Poste' }, { key: 'montant', label: 'Montant', num: true }],
         [
-          { poste: `Cotisations sociales estimées ${d.anneeRevision}`, montant: fmtEUR(sim.total) },
+          { poste: `Cotisations sociales estimées ${d.anneeRevision} (API URSSAF)`, montant: sim ? fmtEUR(sim.total) : '—' },
           { poste: 'Cotisations déjà réglées à l’URSSAF', montant: fmtEUR(totalReg) },
           { poste: `Reste à régulariser`, montant: fmtEUR(totalUrssaf - totalReg), class: 'total' },
         ]),

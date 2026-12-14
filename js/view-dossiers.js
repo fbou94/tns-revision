@@ -1,6 +1,6 @@
 import { h, panel, table, empty } from './ui.js';
 import { getState, creerDossier, setActif, supprimerDossier, getDossierActif } from './store.js';
-import { REGIMES } from './moteur.js';
+import { ACTIVITES } from './api-officielle.js';
 
 export function renderDossiers(container, onChange) {
   container.replaceChildren();
@@ -9,7 +9,7 @@ export function renderDossiers(container, onChange) {
   const nom = h('input', { type: 'text', placeholder: 'Nom du client (ex. SARL Dupont)', id: 'f-nom' });
   const siren = h('input', { type: 'text', placeholder: 'SIREN (9 chiffres)', id: 'f-siren', maxlength: '9' });
   const regime = h('select', { id: 'f-regime' },
-    Object.entries(REGIMES).map(([k, v]) => h('option', { value: k }, v.label)));
+    Object.entries(ACTIVITES).map(([k, v]) => h('option', { value: k }, v.label)));
   const annee = h('input', { type: 'number', id: 'f-annee', value: String(new Date().getFullYear() - 1), min: '2020', max: '2030' });
   const revenu = h('input', { type: 'number', id: 'f-revenu', min: '0', step: '100', placeholder: 'Revenu professionnel N (€)' });
 
@@ -43,7 +43,7 @@ export function renderDossiers(container, onChange) {
       onclick: () => { setActif(d.id); onChange(); },
     }, d.nom),
     siren: d.siren || '—',
-    regime: (REGIMES[d.regime] || REGIMES.commercant).label,
+    regime: (ACTIVITES[d.activite || d.regime] || ACTIVITES.commerciale).label,
     annee: String(d.anneeRevision),
     actions: h('button', {
       class: 'btn danger small',

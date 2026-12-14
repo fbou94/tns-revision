@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { simulerViaApi } from '../js/api-officielle.js';
-import { calculerCotisations } from '../js/moteur.js';
 
 const RUN = process.env.RUN_API_TESTS === '1';
 
@@ -14,22 +13,15 @@ const SCENARIOS = [
   { nom: 'EI créée en 2026 (ACRE auto via date)', inputs: { chiffreAffaires: 70000, activite: 'commerciale', imposition: 'IR', acre: false, dateCreation: '01/01/2026' } },
 ];
 
-test('comparaison API officielle vs moteur local (réseau requis)', { skip: !RUN }, async () => {
+test('scénarios réels contre l’API officielle URSSAF (réseau requis)', { skip: !RUN }, async () => {
   const rapport = [];
   for (const s of SCENARIOS) {
     const api = await simulerViaApi(s.inputs, { maxRetries: 2, delaiBaseMs: 800 });
-    const local = calculerCotisations({
-      revenu: s.inputs.chiffreAffaires,
-      regime: s.inputs.activite === 'liberale' ? 'liberal' : 'commercant',
-      annee: 2025,
-      acre: s.inputs.acre,
-    });
-    const ecart = api.total - local.total;
-    const ecartPct = local.total > 0 ? (ecart / local.total) * 100 : 0;
-    rapport.push({ nom: s.nom, api: api.total, local: local.total, ecart: Math.round(ecart * 100) / 100, ecartPct: Math.round(ecartPct * 10) / 10 });
+    const sommeLignes = api.lignes.reduce((acc, l) => acc + l.montant, 0);
+    rapport.push({ nom: s.nom, total: api.total, sommeLignes: Math.round(sommeLignes * 100) / 100, nbLignes: api.lignes.length });
+    assert.ok(Number.isFinite(api.total) && api.total >= 0, `API a répondu un total valide pour ${s.nom}`);
+    assert.ok(api.lignes.length >= 5, `détail par nature présent pour ${s.nom}`);
+    assert.ok(Math.abs(sommeLignes - api.total) / Math.max(api.total, 1) < 0.05, `cohérence total vs détail pour ${s.nom}`);
   }
   console.table(rapport);
-  for (const r of rapport) {
-    assert.ok(Number.isFinite(r.api) && r.api >= 0, `API a répondu un total valide pour ${r.nom}`);
-  }
 });
