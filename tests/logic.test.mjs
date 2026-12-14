@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { echeancierPrevisionnel } from '../js/moteur.js';
 import { parseEcheancierTexte, parseMontant, detecterNature } from '../js/view-echeancier.js';
-import { construireSituation, parserReponseApi, simulerViaApi, EXPRESSIONS } from '../js/api-officielle.js';
+import { construireSituation, parserReponseApi, simulerViaApi, corrigerTotale, EXPRESSIONS } from '../js/api-officielle.js';
 
 test('échéancier trimestriel = 4 prélèvements dont le total == cotisations', () => {
   const ech = echeancierPrevisionnel(10000.01, 2026);
@@ -111,13 +111,19 @@ test('parserReponseApi extrait les montants dans l’ordre des expressions', () 
   const { lignes, total, infos } = parserReponseApi(fake);
   assert.equal(total, 100);
   assert.equal(lignes.length, EXPRESSIONS.length - 1 - infos.length);
-  assert.equal(infos.length, 2);
+  assert.equal(infos.length, 3);
   assert.equal(lignes[0].montant, 200);
   assert.equal(lignes[0].nature, 'Maladie-maternité');
 });
 
 test('parserReponseApi rejette une réponse invalide', () => {
   assert.throws(() => parserReponseApi({ foo: 1 }));
+});
+
+test('corrigerTotale ajuste la rémunération totale vers le net cible', () => {
+  assert.equal(corrigerTotale(58000, 40000, 45000), 63000);
+  assert.equal(corrigerTotale(58000, 45000, 45000), 58000);
+  assert.equal(corrigerTotale(1000, 2000, 0), 0);
 });
 
 test('simulerViaApi réessaie après un 429 puis réussit', async () => {

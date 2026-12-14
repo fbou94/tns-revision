@@ -21,6 +21,7 @@ export const EXPRESSIONS = [
   { rule: 'indépendant . cotisations et contributions . cotisations . maladie-maternité', label: 'Maladie-maternité' },
   { rule: 'indépendant . cotisations et contributions . cotisations . indemnités journalières', label: 'Indemnités journalières' },
   { rule: 'dirigeant . indépendant . revenu professionnel', label: 'Revenu professionnel retenu', info: true },
+  { rule: 'indépendant . revenu brut', label: 'Revenu brut social (assiette)', info: true },
   { rule: 'indépendant . cotisations et contributions . Urssaf', label: 'Cotisations recouvrées par l’Urssaf', info: true },
   { rule: 'indépendant . cotisations et contributions . cotisations . allocations familiales', label: 'Allocations familiales' },
   { rule: 'indépendant . cotisations et contributions . cotisations . retraite . base', label: 'Retraite de base' },
@@ -109,4 +110,41 @@ export async function simulerViaApi(inputs, { fetchImpl = fetch, maxRetries = 1,
   }
   const msg = dernierStatut === 429 ? 'API URSSAF saturée (HTTP 429, rate limit)' : `API URSSAF : HTTP ${dernierStatut}`;
   throw new Error(msg);
+}
+
+const REGLES_CONVERSION = ['dirigeant . rémunération . totale', 'dirigeant . rémunération . nette'];
+
+async function evaluerExpressions(situation, fetchImpl, maxRetries, delaiBaseMs) {
+  let dernierStatut = null;
+  for (let tentative = 0; tentative <= maxRetries; tentative++) {
+    const resp = await fetchImpl(API_URL, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ expressions: REGLES_CONVERSION, situation }),
+    });
+    if (resp.ok) return await resp.json();
+    dernierStatut = resp.status;
+    if (resp.status === 429 && tentative < maxRetries) {
+      const retryAfter = parseInt(resp.headers?.get?.('retry-after'), 10);
+      await sleep(Math.min(Number.isFinite(retryAfter) ? retryAfter * 1000 : delaiBaseMs * 2 ** tentative, 10000));
+      continue;
+    }
+    break;
+  }
+  throw new Error(dernierStatut === 429 ? 'API URSSAF saturée (HTTP 429, rate limit)' : `API URSSAF : HTTP ${dernierStatut}`);
+}
+
+export function corrigerTotale(totale1, net1, netCible) {
+  return Math.max(0, Math.round((totale1 + (netCible - net1)) * 100) / 100);
+}
+
+export async function estimerTotalePourNet(netCible, inputs, { fetchImpl = fetch, maxRetries = 1, delaiBaseMs = 2000 } = {}) {
+  const base = construireSituation({ ...inputs, imposition: 'IS' });
+  const totale1 = Math.max(1, Math.round(netCible * 1.45));
+  const r1 = await evaluerExpressions({ ...base, 'dirigeant . rémunération . totale': `${totale1} €/an` }, fetchImpl, maxRetries, delaiBaseMs);
+  const net1 = r1[1]?.nodeValue || 0;
+  const totale2 = corrigerTotale(totale1, net1, netCible);
+  if (Math.abs(net1 - netCible) < 1) return { totale: totale1, net: net1, appels: 1 };
+  const r2 = await evaluerExpressions({ ...base, 'dirigeant . rémunération . totale': `${totale2} €/an` }, fetchImpl, maxRetries, delaiBaseMs);
+  return { totale: totale2, net: r2[1]?.nodeValue || 0, appels: 2 };
 }

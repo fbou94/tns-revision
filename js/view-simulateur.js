@@ -2,7 +2,7 @@ import { h, panel, table, alert, empty, toast } from './ui.js';
 import { getDossierActif, majDossier } from './store.js';
 import { renderDossierActif } from './view-dossiers.js';
 import { echeancierPrevisionnel, fmtEUR, fmtTaux } from './moteur.js';
-import { simulerViaApi, construireSituation, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
+import { simulerViaApi, construireSituation, estimerTotalePourNet, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
 
 const CACHE_KEY = 'ie-api-cache-v1';
 
@@ -48,6 +48,7 @@ export function renderSimulateur(container, onChange) {
     fieldCa.style.display = isIS ? 'none' : '';
     fieldCharges.style.display = isIS ? 'none' : '';
     fieldRem.style.display = isIS ? '' : 'none';
+    assistant.style.display = isIS ? '' : 'none';
   }
   imposition.addEventListener('change', majChampsImposition);
 
@@ -67,8 +68,30 @@ export function renderSimulateur(container, onChange) {
       h('summary', { class: 'muted', style: 'cursor:pointer' }, 'Situation avancée (JSON publicodes — toutes les règles du modèle officiel : zone ZRR, alsace-moselle, saisonnière, RSA… )'),
       avancee));
 
+  const netInput = h('input', { type: 'number', id: 's-net', min: '0', step: '100', placeholder: 'ex. 40000' });
+  const btnConvertir = h('button', { class: 'btn ghost' }, 'Calculer le brut social via l’API');
+  btnConvertir.addEventListener('click', async () => {
+    const net = parseFloat(netInput.value) || 0;
+    if (net <= 0) { toast('Saisissez une rémunération nette positive', 'error'); return; }
+    btnConvertir.disabled = true;
+    try {
+      const res = await estimerTotalePourNet(net, lireInputs());
+      remuneration.value = String(Math.round(res.totale));
+      toast(`Rémunération totale estimée : ${fmtEUR(res.totale)} (net visé ${fmtEUR(net)}, ${res.appels} appel(s) API)`, 'ok');
+    } catch (err) {
+      toast(`Conversion impossible : ${err.message}`, 'error');
+    } finally {
+      btnConvertir.disabled = false;
+    }
+  });
+  const assistant = panel('Assistant de saisie — rémunération dirigeant (IS)',
+    'À l’IS, l’API attend la rémunération totale (total chargé). Indiquez la rémunération nette souhaitée : l’API officielle calcule la totale correspondante (brut social).',
+    h('div', { class: 'form-grid' },
+      h('div', { class: 'field' }, h('label', {}, 'Rémunération nette souhaitée (€/an)'), netInput)),
+    h('div', { class: 'actions' }, btnConvertir));
+
   const resultats = h('div', {});
-  container.append(form, resultats);
+  container.append(form, assistant, resultats);
 
   function lireInputs() {
     return {
