@@ -5,6 +5,7 @@ import { renderCompta, renderRevision } from './view-compta.js';
 import { renderPrevision } from './view-prevision.js';
 import { renderRapports } from './view-rapports.js';
 import { exportDossier, importDossier, getDossierActif } from './store.js';
+import { toast } from './ui.js';
 
 const VIEWS = {
   dossiers: renderDossiers,
@@ -35,7 +36,7 @@ document.getElementById('nav').addEventListener('click', (e) => {
 
 document.getElementById('btn-export').addEventListener('click', () => {
   const d = getDossierActif();
-  if (!d) return alert('Sélectionnez un dossier.');
+  if (!d) return toast('Sélectionnez un dossier client', 'error');
   const blob = new Blob([exportDossier(d.id)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -51,7 +52,7 @@ document.getElementById('import-file').addEventListener('change', async (e) => {
     importDossier(await f.text());
     renderAll('dossiers');
   } catch (err) {
-    alert(`Import impossible : ${err.message}`);
+    toast(`Import impossible : ${err.message}`, 'error');
   }
 });
 

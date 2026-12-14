@@ -34,6 +34,20 @@ export function alert(msg, type = 'info') {
   return h('div', { class: `alert ${type}` }, msg);
 }
 
-export function empty(msg) {
-  return h('p', { class: 'muted' }, msg);
+export function empty(msg, ctaLabel, onCta) {
+  return h('div', { class: 'empty' },
+    h('div', { class: 'big' }, msg),
+    h('div', { class: 'muted', style: 'margin-bottom:14px' }, 'Aucune donnée pour le moment.'),
+    ctaLabel ? h('button', { class: 'btn', onclick: onCta }, ctaLabel) : null);
+}
+
+export function toast(msg, type = '') {
+  let zone = document.querySelector('.toast-zone');
+  if (!zone) {
+    zone = h('div', { class: 'toast-zone' });
+    document.body.append(zone);
+  }
+  const t = h('div', { class: `toast ${type}` }, msg);
+  zone.append(t);
+  setTimeout(() => t.remove(), 4200);
 }

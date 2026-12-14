@@ -1,62 +1,101 @@
-import { h, panel, table, alert, empty } from './ui.js';
+import { h, panel, table, alert, empty, toast } from './ui.js';
 import { getDossierActif, majDossier } from './store.js';
-import { calculerCotisations, echeancierPrevisionnel, REGIMES, PASS, fmtEUR, fmtTaux } from './moteur.js';
+import { calculerCotisations, echeancierPrevisionnel, fmtEUR, fmtTaux } from './moteur.js';
+import { simulerViaApi, ACTIVITES, IMPOSITIONS } from './api-officielle.js';
 
 export function renderSimulateur(container, onChange) {
   container.replaceChildren();
   const d = getDossierActif();
   if (!d) {
-    container.append(panel('Simulateur de cotisations', '', empty('Créez ou sélectionnez un dossier client pour lancer une simulation.')));
+    container.append(panel('Simulateur de cotisations', '', empty('Créez ou sélectionnez un dossier client', 'Créer un dossier', () => document.querySelector('[data-view="dossiers"]').click())));
     return;
   }
 
-  const annee = h('select', { id: 's-annee' },
-    [2025, 2026].map((a) => h('option', { value: String(a), selected: String(a) === String(d.anneeRevision) ? 'selected' : null }, `Année ${a} (PASS ${PASS[a].toLocaleString('fr-FR')} €)`)));
-  const revenu = h('input', { type: 'number', id: 's-revenu', min: '0', step: '100', value: String(d.revenu || '') });
-  const regime = h('select', { id: 's-regime' },
-    Object.entries(REGIMES).map(([k, v]) => h('option', { value: k, selected: k === d.regime ? 'selected' : null }, v.label)));
-  const rc = h('input', { type: 'number', id: 's-rc', min: '0', max: '20', step: '0.1', value: d.retraiteComplementaireTaux ?? '' , placeholder: 'auto' });
+  let source = 'api';
+  const segApi = h('button', { class: 'on', onclick: () => { source = 'api'; majSeg(); lancer(); } }, 'API officielle URSSAF');
+  const segLocal = h('button', { onclick: () => { source = 'local'; majSeg(); lancer(); } }, 'Moteur local (hors ligne)');
+  function majSeg() {
+    segApi.classList.toggle('on', source === 'api');
+    segLocal.classList.toggle('on', source === 'local');
+  }
+
+  const ca = h('input', { type: 'number', id: 's-ca', min: '0', step: '100', value: String(d.revenu || '') });
+  const activite = h('select', { id: 's-activite' },
+    Object.entries(ACTIVITES).map(([k, v]) => h('option', { value: k, selected: k === (d.activite || 'commerciale') ? 'selected' : null }, v.label)));
+  const imposition = h('select', { id: 's-imposition' },
+    Object.entries(IMPOSITIONS).map(([k, v]) => h('option', { value: k, selected: k === (d.imposition || 'IR') ? 'selected' : null }, v.label)));
+  const dateCreation = h('input', { type: 'date', id: 's-date', value: d.dateCreation || '' });
   const acre = h('input', { type: 'checkbox', id: 's-acre', checked: d.acre ? 'checked' : null });
 
-  const form = panel('Paramètres de la simulation', 'Moteur de calcul basé sur les barèmes officiels URSSAF des travailleurs indépendants (publicodes / mon-entreprise).',
+  const form = panel('Paramètres de la simulation',
+    'Source « API officielle » : requête en direct au moteur publicodes de mon-entreprise.urssaf.fr (toutes les options réglementaires). « Moteur local » : barèmes embarqués, fonctionne hors ligne.',
+    h('div', { class: 'actions', style: 'margin:0 0 16px' }, h('div', { class: 'seg' }, segApi, segLocal)),
     h('div', { class: 'form-grid' },
-      h('div', { class: 'field' }, h('label', {}, 'Année'), annee),
-      h('div', { class: 'field' }, h('label', {}, 'Revenu professionnel (€)'), revenu),
-      h('div', { class: 'field' }, h('label', {}, 'Régime'), regime),
-      h('div', { class: 'field' }, h('label', {}, 'Retraite complémentaire (%)'), rc),
-      h('div', { class: 'field' }, h('label', {}, 'ACRE 1ʳᵉ année (-50 % cotisations)'), acre)));
+      h('div', { class: 'field' }, h('label', {}, 'Chiffre d’affaires / revenu annuel (€)'), ca),
+      h('div', { class: 'field' }, h('label', {}, 'Nature de l’activité'), activite),
+      h('div', { class: 'field' }, h('label', {}, 'Imposition'), imposition),
+      h('div', { class: 'field' }, h('label', {}, 'Date de création de l’entreprise'), dateCreation),
+      h('div', { class: 'field' }, h('label', {}, 'Bénéficiaire ACRE'), acre)));
 
-  const resultPanel = h('div', {});
-  container.append(form, resultPanel);
+  const resultats = h('div', {});
+  container.append(form, resultats);
 
-  function lancer() {
-    const input = {
-      revenu: parseFloat(revenu.value) || 0,
-      regime: regime.value,
-      annee: parseInt(annee.value, 10),
+  function lireInputs() {
+    return {
+      chiffreAffaires: parseFloat(ca.value) || 0,
+      activite: activite.value,
+      imposition: imposition.value,
+      dateCreation: dateCreation.value ? `${dateCreation.value.split('-').reverse().join('/')}` : null,
       acre: acre.checked,
-      retraiteComplementaireTaux: rc.value === '' ? null : parseFloat(rc.value),
     };
-    majDossier(d.id, { revenu: input.revenu, regime: input.regime, acre: input.acre, retraiteComplementaireTaux: input.retraiteComplementaireTaux });
-    const res = calculerCotisations(input);
+  }
+
+  async function lancer() {
+    const inputs = lireInputs();
+    majDossier(d.id, { revenu: inputs.chiffreAffaires, activite: inputs.activite, imposition: inputs.imposition, dateCreation: dateCreation.value, acre: inputs.acre });
+    resultats.replaceChildren(alert('Calcul en cours…', 'info'));
+
+    let res;
+    if (source === 'api') {
+      try {
+        res = await simulerViaApi(inputs);
+        toast('Calcul effectué via l’API officielle URSSAF', 'ok');
+      } catch (err) {
+        toast(`API officielle indisponible (${err.message}) — repli sur le moteur local`, 'error');
+        source = 'local'; majSeg();
+        res = calculerCotisations({ revenu: inputs.chiffreAffaires, regime: inputs.activite === 'liberale' ? 'liberal' : 'commercant', annee: d.anneeRevision, acre: inputs.acre });
+        res.source = 'local';
+      }
+    } else {
+      res = calculerCotisations({ revenu: inputs.chiffreAffaires, regime: inputs.activite === 'liberale' ? 'liberal' : 'commercant', annee: d.anneeRevision, acre: inputs.acre });
+      res.source = 'local';
+    }
+
+    const total = res.total;
+    const mensuel = Math.round((total / 12) * 100) / 100;
+    const tauxEffectif = inputs.chiffreAffaires > 0 ? total / inputs.chiffreAffaires : 0;
+
+    const cards = h('div', { class: 'cards' },
+      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Total annuel'), h('div', { class: 'value' }, fmtEUR(total)), h('div', { class: 'sub' }, res.source === 'api' ? 'API officielle URSSAF' : 'Moteur local')),
+      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Mensualisé'), h('div', { class: 'value' }, fmtEUR(mensuel))),
+      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Taux effectif'), h('div', { class: 'value' }, fmtTaux(tauxEffectif))));
 
     const rows = res.lignes.map((l) => ({
-      nature: `${l.nature}${l.acre ? ' (ACRE -50 %)' : ''}`,
-      assiette: fmtEUR(l.assiette),
-      taux: fmtTaux(l.taux),
+      nature: l.nature,
       montant: fmtEUR(l.montant),
+      part: total > 0 ? fmtTaux(l.montant / total) : '—',
     }));
-    rows.push({ class: 'total', nature: 'Total des cotisations et contributions', assiette: '', taux: '', montant: fmtEUR(res.total) });
+    rows.push({ class: 'total', nature: 'Total', montant: fmtEUR(total), part: '100 %' });
 
-    const ech = echeancierPrevisionnel(res.total, input.annee);
+    const ech = echeancierPrevisionnel(total, d.anneeRevision);
     const echRows = ech.map((e) => ({ label: e.label, montant: fmtEUR(e.montant) }));
-    echRows.push({ class: 'total', label: 'Total', montant: fmtEUR(res.total) });
+    echRows.push({ class: 'total', label: 'Total', montant: fmtEUR(total) });
 
-    resultPanel.replaceChildren(
-      panel(`Résultat ${input.annee} — ${(REGIMES[input.regime] || REGIMES.commercant).label}`,
-        `Revenu ${fmtEUR(res.revenu)} · PASS ${fmtEUR(res.pass)}${res.acre ? ' · ACRE appliqué' : ''}`,
-        table([{ key: 'nature', label: 'Nature' }, { key: 'assiette', label: 'Assiette', num: true }, { key: 'taux', label: 'Taux', num: true }, { key: 'montant', label: 'Montant', num: true }], rows)),
-      panel(`Échéancier prévisionnel ${input.annee}`, 'Prélèvements trimestriels URSSAF (5 fév. / 5 mai / 5 août / 5 nov.).',
+    resultats.replaceChildren(
+      cards,
+      panel('Détail par nature de cotisation', 'Répartition du total entre les différentes cotisations et contributions.',
+        table([{ key: 'nature', label: 'Nature' }, { key: 'montant', label: 'Montant annuel', num: true }, { key: 'part', label: 'Part du total', num: true }], rows)),
+      panel(`Échéancier prévisionnel ${d.anneeRevision}`, 'Prélèvements trimestriels URSSAF (5 fév. / 5 mai / 5 août / 5 nov.).',
         table([{ key: 'label', label: 'Échéance' }, { key: 'montant', label: 'Montant', num: true }], echRows)));
     onChange();
   }
