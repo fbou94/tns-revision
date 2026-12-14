@@ -47,18 +47,36 @@ export function parserReponseApi(json) {
   return { lignes: lignes.slice(1), total };
 }
 
-export async function simulerViaApi(inputs) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function simulerViaApi(inputs, { fetchImpl = fetch, maxRetries = 3, delaiBaseMs = 1000 } = {}) {
   const body = {
     expressions: EXPRESSIONS.map((e) => e.rule),
     situation: construireSituation(inputs),
   };
-  const resp = await fetch(API_URL, {
-    method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!resp.ok) throw new Error(`API URSSAF : HTTP ${resp.status}`);
-  const json = await resp.json();
-  const { lignes, total } = parserReponseApi(json);
-  return { lignes, total, source: 'api' };
+  let dernierStatut = null;
+  for (let tentative = 0; tentative <= maxRetries; tentative++) {
+    const resp = await fetchImpl(API_URL, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (resp.ok) {
+      const json = await resp.json();
+      const { lignes, total } = parserReponseApi(json);
+      return { lignes, total, source: 'api', tentatives: tentative + 1 };
+    }
+    dernierStatut = resp.status;
+    if (resp.status === 429 && tentative < maxRetries) {
+      const retryAfter = parseInt(resp.headers?.get?.('retry-after'), 10);
+      const delai = Number.isFinite(retryAfter) ? retryAfter * 1000 : delaiBaseMs * 2 ** tentative;
+      await sleep(delai);
+      continue;
+    }
+    break;
+  }
+  const msg = dernierStatut === 429 ? 'API URSSAF saturée (HTTP 429, rate limit)' : `API URSSAF : HTTP ${dernierStatut}`;
+  throw new Error(msg);
 }
