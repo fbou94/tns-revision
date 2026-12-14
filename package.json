@@ -1,0 +1,10 @@
+{
+  "name": "tns-revision",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Simulateur de cotisations TNS et révision comptable annuelle (app statique)",
+  "scripts": {
+    "test": "node --test"
+  }
+}

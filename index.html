@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Imagine Experts — Simulateur TNS &amp; Révision annuelle</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">IE</div>
+        <div>
+          <div class="brand-name">Imagine Experts</div>
+          <div class="brand-sub">TNS &amp; révision annuelle</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-view="dossiers">Dossiers clients</button>
+        <button class="nav-item" data-view="simulateur">Simulateur de cotisations</button>
+        <button class="nav-item" data-view="echeancier">Échéancier URSSAF</button>
+        <button class="nav-item" data-view="compta">Comptabilité Tiime</button>
+        <button class="nav-item" data-view="revision">Révision &amp; écritures</button>
+        <button class="nav-item" data-view="prevision">Prévision N+1</button>
+        <button class="nav-item" data-view="rapports">Rapports</button>
+      </nav>
+      <div class="sidebar-foot">
+        <span class="dot"></span> 100 % local — aucune donnée envoyée à un serveur
+      </div>
+    </aside>
+    <main class="content">
+      <header class="topbar">
+        <div id="dossier-actif" class="dossier-actif">Aucun dossier sélectionné</div>
+        <div class="topbar-actions">
+          <button id="btn-export" class="btn ghost" title="Exporter le dossier en JSON">Exporter</button>
+          <button id="btn-import" class="btn ghost" title="Importer un dossier JSON">Importer</button>
+          <input type="file" id="import-file" accept="application/json" hidden />
+        </div>
+      </header>
+      <section id="view-dossiers" class="view active"></section>
+      <section id="view-simulateur" class="view"></section>
+      <section id="view-echeancier" class="view"></section>
+      <section id="view-compta" class="view"></section>
+      <section id="view-revision" class="view"></section>
+      <section id="view-prevision" class="view"></section>
+      <section id="view-rapports" class="view"></section>
+    </main>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
