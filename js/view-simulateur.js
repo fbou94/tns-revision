@@ -61,7 +61,7 @@ export function renderSimulateur(container, onChange) {
         res = await simulerViaApi(inputs);
         toast('Calcul effectué via l’API officielle URSSAF', 'ok');
       } catch (err) {
-        toast(`API officielle indisponible (${err.message}) — repli sur le moteur local`, 'error');
+        toast(`API officielle indisponible (${err.message}) — repli sur le moteur local embarqué`, 'error');
         source = 'local'; majSeg();
         res = calculerCotisations({ revenu: inputs.chiffreAffaires, regime: inputs.activite === 'liberale' ? 'liberal' : 'commercant', annee: d.anneeRevision, acre: inputs.acre });
         res.source = 'local';

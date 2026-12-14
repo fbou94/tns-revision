@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculerCotisations, echeancierPrevisionnel } from '../js/moteur.js';
 import { parseEcheancierTexte, parseMontant, detecterNature } from '../js/view-echeancier.js';
-import { construireSituation, parserReponseApi, EXPRESSIONS } from '../js/api-officielle.js';
+import { construireSituation, parserReponseApi, simulerViaApi, EXPRESSIONS } from '../js/api-officielle.js';
 
 test('calcul cotisations commerçant 2025, revenu 60000', () => {
   const r = calculerCotisations({ revenu: 60000, regime: 'commercant', annee: 2025, acre: false });
@@ -109,4 +109,28 @@ test('parserReponseApi extrait les montants dans l’ordre des expressions', () 
 
 test('parserReponseApi rejette une réponse invalide', () => {
   assert.throws(() => parserReponseApi({ foo: 1 }));
+});
+
+test('simulerViaApi réessaie après un 429 puis réussit', async () => {
+  const appels = [];
+  const fetchImpl = async () => {
+    appels.push(1);
+    if (appels.length < 3) {
+      return { ok: false, status: 429, headers: { get: () => '0' } };
+    }
+    return { ok: true, json: async () => EXPRESSIONS.map((e, i) => ({ nodeValue: (i + 1) * 10 })) };
+  };
+  const res = await simulerViaApi({ chiffreAffaires: 50000, activite: 'commerciale', imposition: 'IR', acre: false }, { fetchImpl, delaiBaseMs: 1 });
+  assert.equal(appels.length, 3);
+  assert.equal(res.source, 'api');
+  assert.equal(res.tentatives, 3);
+  assert.equal(res.total, 10);
+});
+
+test('simulerViaApi échoue proprement après épuisement des retries sur 429', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 429, headers: { get: () => null } });
+  await assert.rejects(
+    simulerViaApi({ chiffreAffaires: 50000 }, { fetchImpl, maxRetries: 2, delaiBaseMs: 1 }),
+    /429/
+  );
 });
