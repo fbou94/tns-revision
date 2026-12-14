@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculerCotisations, echeancierPrevisionnel } from '../js/moteur.js';
 import { parseEcheancierTexte, parseMontant, detecterNature } from '../js/view-echeancier.js';
+import { construireSituation, parserReponseApi, EXPRESSIONS } from '../js/api-officielle.js';
 
 test('calcul cotisations commerçant 2025, revenu 60000', () => {
   const r = calculerCotisations({ revenu: 60000, regime: 'commercant', annee: 2025, acre: false });
@@ -73,4 +74,39 @@ test('parseEcheancierTexte signale un texte vide', () => {
   const { lignes, avertissements } = parseEcheancierTexte('   ', 2025);
   assert.equal(lignes.length, 0);
   assert.equal(avertissements.length, 1);
+});
+
+test('construireSituation mappe toutes les options vers la situation publicodes', () => {
+  const s = construireSituation({
+    chiffreAffaires: 80000,
+    activite: 'liberale',
+    imposition: 'IS',
+    dateCreation: '15/03/2024',
+    acre: true,
+  });
+  assert.equal(s["entreprise . chiffre d'affaires"], '80000 €/an');
+  assert.equal(s['entreprise . activité'], "'libérale'");
+  assert.equal(s['entreprise . imposition'], "'IS'");
+  assert.equal(s['entreprise . date de création'], '15/03/2024');
+  assert.equal(s['indépendant . cotisations et contributions . cotisations . exonérations . Acre'], 'oui');
+});
+
+test('construireSituation sans date de création ni ACRE', () => {
+  const s = construireSituation({ chiffreAffaires: 0, activite: 'artisanale', imposition: 'IR', acre: false });
+  assert.equal(s['entreprise . date de création'], undefined);
+  assert.equal(s['indépendant . cotisations et contributions . cotisations . exonérations . Acre'], 'non');
+  assert.equal(s['entreprise . activité'], "'artisanale'");
+});
+
+test('parserReponseApi extrait les montants dans l’ordre des expressions', () => {
+  const fake = EXPRESSIONS.map((e, i) => ({ nodeValue: (i + 1) * 100 }));
+  const { lignes, total } = parserReponseApi(fake);
+  assert.equal(total, 100);
+  assert.equal(lignes.length, EXPRESSIONS.length - 1);
+  assert.equal(lignes[0].montant, 200);
+  assert.equal(lignes[0].nature, 'Maladie-maternité');
+});
+
+test('parserReponseApi rejette une réponse invalide', () => {
+  assert.throws(() => parserReponseApi({ foo: 1 }));
 });

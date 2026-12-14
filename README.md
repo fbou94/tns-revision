@@ -5,8 +5,10 @@ travailleurs non salariés (TNS) et automatiser la révision comptable annuelle.
 
 ## Fonctionnalités
 
-- **Simulateur de cotisations TNS** basé sur les barèmes officiels URSSAF (moteur de calcul
-  publicodes / mon-entreprise), régimes commerçant/artisan et libéral.
+- **Simulateur de cotisations TNS** connecté à l'**API officielle URSSAF**
+  (`mon-entreprise.urssaf.fr/api/v1/modeles/ti/evaluate`, moteur publicodes `modele-ti`) :
+  chiffre d'affaires, nature d'activité (commerciale/artisanale/libérale), imposition (IR/IS),
+  date de création, ACRE — avec repli automatique sur un moteur local embarqué hors ligne.
 - **Analyse d'échéanciers URSSAF en PDF** par extraction de texte (pdf.js, sans OCR ni IA) :
   classement par nature et par année de rattachement (N, N-1).
 - **Rapprochement comptabilité Tiime** (saisie manuelle des provisions 486 et règlements
@@ -25,8 +27,9 @@ python3 -m http.server 8080
 # puis http://localhost:8080
 ```
 
-Toutes les données restent dans le navigateur (localStorage) : aucune donnée n'est envoyée
-à un serveur. Le parsing PDF nécessite un accès internet au chargement de pdf.js (CDN).
+Toutes les données métiers restent dans le navigateur (localStorage). Seul le simulateur
+appelle l'API publique mon-entreprise.urssaf.fr (aucune donnée client n'y est transmise : seuls
+les paramètres de calcul). Le parsing PDF charge pdf.js depuis un CDN.
 
 ## Limites
 
