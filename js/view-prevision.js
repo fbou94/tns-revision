@@ -1,7 +1,9 @@
-import { h, panel, table, empty } from './ui.js';
+import { h, panel, table, alert, empty, toast } from './ui.js';
 import { getDossierActif, majDossier } from './store.js';
 import { renderDossierActif } from './view-dossiers.js';
-import { calculerCotisations, echeancierPrevisionnel, REGIMES, fmtEUR } from './moteur.js';
+import { echeancierPrevisionnel, fmtEUR } from './moteur.js';
+import { simulerViaApi, ACTIVITES, IMPOSITIONS } from './api-officielle.js';
+import { chargerCacheApi, cleCache } from './view-simulateur.js';
 
 export function renderPrevision(container, onChange) {
   container.replaceChildren();
@@ -10,28 +12,52 @@ export function renderPrevision(container, onChange) {
 
   const anneeN1 = d.anneeRevision + 1;
   const revenu = h('input', { type: 'number', id: 'p-revenu', min: '0', step: '100', value: String(d.prevision?.revenu ?? d.revenu ?? '') });
-  const regime = h('select', { id: 'p-regime' },
-    Object.entries(REGIMES).map(([k, v]) => h('option', { value: k, selected: k === d.regime ? 'selected' : null }, v.label)));
 
   const resultats = h('div', {});
   container.append(
-    panel(`Prévision de trésorerie ${anneeN1}`, `Estimation des cotisations et des échéances de prélèvement URSSAF pour l’année ${anneeN1}.`,
+    panel(`Prévision de trésorerie ${anneeN1}`, `Estimation des cotisations ${anneeN1} via l’API officielle URSSAF (aucun calcul local).`,
       h('div', { class: 'form-grid' },
-        h('div', { class: 'field' }, h('label', {}, `Revenu prévisionnel ${anneeN1} (€)`), revenu),
-        h('div', { class: 'field' }, h('label', {}, 'Régime'), regime)),
-      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, 'Calculer la prévision'))),
+        h('div', { class: 'field' }, h('label', {}, `Chiffre d'affaires prévisionnel ${anneeN1} (€)`), revenu)),
+      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, `Calculer via l’API URSSAF`))),
     resultats);
 
-  function lancer() {
-    const input = {
-      revenu: parseFloat(revenu.value) || 0,
-      regime: regime.value,
-      annee: anneeN1,
+  async function lancer() {
+    const inputs = {
+      chiffreAffaires: parseFloat(revenu.value) || 0,
+      activite: d.activite || 'commerciale',
+      imposition: d.imposition || 'IR',
+      dateCreation: d.dateCreation ? `${d.dateCreation.split('-').reverse().join('/')}` : null,
       acre: false,
-      retraiteComplementaireTaux: d.retraiteComplementaireTaux,
+      charges: d.charges ?? null,
+      categorieJuridique: d.categorieJuridique || 'EI',
+      siren: d.siren || '',
+      conjointCollaborateur: !!d.conjointCollaborateur,
+      situationAvancee: d.situationAvancee || '',
     };
-    majDossier(d.id, { prevision: { revenu: input.revenu } });
-    const res = calculerCotisations(input);
+    majDossier(d.id, { prevision: { revenu: inputs.chiffreAffaires } });
+    resultats.replaceChildren(alert('Appel de l’API officielle URSSAF en cours…', 'info'));
+
+    const cle = cleCache(d.id + '-prevision', inputs);
+    const cache = chargerCacheApi();
+    let res = cache.get(cle);
+    if (res) {
+      toast('Résultat repris du cache (aucun appel API)', '');
+    } else {
+      try {
+        res = await simulerViaApi(inputs);
+        cache.set(cle, res);
+        localStorage.setItem('ie-api-cache-v1', JSON.stringify([...cache].slice(-50)));
+      } catch (err) {
+        resultats.replaceChildren(panel('Échec de l’appel à l’API officielle URSSAF',
+          'Aucun calcul local n’est effectué. Réessayez dans quelques instants.',
+          alert(`Erreur : ${err.message}`, 'error'),
+          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, 'Réessayer'))));
+        toast(`API URSSAF indisponible : ${err.message}`, 'error');
+        renderDossierActif();
+        return;
+      }
+    }
+
     const ech = echeancierPrevisionnel(res.total, anneeN1);
     let cumul = 0;
     const rows = ech.map((e) => {
@@ -41,9 +67,8 @@ export function renderPrevision(container, onChange) {
     rows.push({ class: 'total', label: `Total ${anneeN1}`, montant: fmtEUR(res.total), cumul: '' });
 
     resultats.replaceChildren(
-      panel(`Cotisations prévisionnelles ${anneeN1}`, `Revenu prévisionnel ${fmtEUR(res.revenu)} — total annuel estimé.`,
+      panel(`Cotisations prévisionnelles ${anneeN1} — API officielle`, `Chiffre d'affaires prévisionnel ${fmtEUR(inputs.chiffreAffaires)} — total annuel estimé par le moteur officiel URSSAF.`,
         table([{ key: 'label', label: 'Échéance de prélèvement' }, { key: 'montant', label: 'Cotisations du trimestre', num: true }, { key: 'cumul', label: 'Cumulé', num: true }], rows)));
     renderDossierActif();
   }
-  lancer();
 }
