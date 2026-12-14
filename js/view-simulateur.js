@@ -1,7 +1,10 @@
 import { h, panel, table, alert, empty, toast } from './ui.js';
 import { getDossierActif, majDossier } from './store.js';
+import { renderDossierActif } from './view-dossiers.js';
 import { calculerCotisations, echeancierPrevisionnel, fmtEUR, fmtTaux } from './moteur.js';
-import { simulerViaApi, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
+import { simulerViaApi, construireSituation, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
+
+const cacheApi = new Map();
 
 export function renderSimulateur(container, onChange) {
   container.replaceChildren();
@@ -83,14 +86,22 @@ export function renderSimulateur(container, onChange) {
 
     let res;
     if (source === 'api') {
-      try {
-        res = await simulerViaApi(inputs);
-        toast('Calcul effectué via l’API officielle URSSAF', 'ok');
-      } catch (err) {
-        toast(`API officielle indisponible (${err.message}) — repli sur le moteur local embarqué`, 'error');
-        source = 'local'; majSeg();
-        res = calculerCotisations({ revenu: inputs.chiffreAffaires, regime: inputs.activite === 'liberale' ? 'liberal' : 'commercant', annee: d.anneeRevision, acre: inputs.acre });
-        res.source = 'local';
+      const cle = d.id + '|' + JSON.stringify(construireSituation(inputs));
+      const enCache = cacheApi.get(cle);
+      if (enCache) {
+        res = enCache;
+        toast('Résultat repris du cache local (évite un nouvel appel API)', '');
+      } else {
+        try {
+          res = await simulerViaApi(inputs);
+          cacheApi.set(cle, res);
+          toast('Calcul effectué via l’API officielle URSSAF', 'ok');
+        } catch (err) {
+          toast(`API officielle indisponible (${err.message}) — repli sur le moteur local embarqué`, 'error');
+          source = 'local'; majSeg();
+          res = calculerCotisations({ revenu: inputs.chiffreAffaires, regime: inputs.activite === 'liberale' ? 'liberal' : 'commercant', annee: d.anneeRevision, acre: inputs.acre });
+          res.source = 'local';
+        }
       }
     } else {
       res = calculerCotisations({ revenu: inputs.chiffreAffaires, regime: inputs.activite === 'liberale' ? 'liberal' : 'commercant', annee: d.anneeRevision, acre: inputs.acre });
@@ -124,7 +135,7 @@ export function renderSimulateur(container, onChange) {
         table([{ key: 'nature', label: 'Nature' }, { key: 'montant', label: 'Montant annuel', num: true }, { key: 'part', label: 'Part du total', num: true }], rows)),
       panel(`Échéancier prévisionnel ${d.anneeRevision}`, 'Prélèvements trimestriels URSSAF (5 fév. / 5 mai / 5 août / 5 nov.).',
         table([{ key: 'label', label: 'Échéance' }, { key: 'montant', label: 'Montant', num: true }], echRows)));
-    onChange();
+    renderDossierActif();
   }
 
   form.append(h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: lancer }, 'Calculer les cotisations')));
