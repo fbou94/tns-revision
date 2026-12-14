@@ -1,7 +1,7 @@
 import { h, panel, table, alert, empty, toast } from './ui.js';
 import { getDossierActif, majDossier } from './store.js';
 import { calculerCotisations, echeancierPrevisionnel, fmtEUR, fmtTaux } from './moteur.js';
-import { simulerViaApi, ACTIVITES, IMPOSITIONS } from './api-officielle.js';
+import { simulerViaApi, ACTIVITES, IMPOSITIONS, CATEGORIES_JURIDIQUES } from './api-officielle.js';
 
 export function renderSimulateur(container, onChange) {
   container.replaceChildren();
@@ -26,6 +26,12 @@ export function renderSimulateur(container, onChange) {
     Object.entries(IMPOSITIONS).map(([k, v]) => h('option', { value: k, selected: k === (d.imposition || 'IR') ? 'selected' : null }, v.label)));
   const dateCreation = h('input', { type: 'date', id: 's-date', value: d.dateCreation || '' });
   const acre = h('input', { type: 'checkbox', id: 's-acre', checked: d.acre ? 'checked' : null });
+  const charges = h('input', { type: 'number', id: 's-charges', min: '0', step: '100', value: String(d.charges ?? '') , placeholder: '0' });
+  const catJur = h('select', { id: 's-catjur' },
+    Object.entries(CATEGORIES_JURIDIQUES).map(([k, v]) => h('option', { value: k, selected: k === (d.categorieJuridique || 'EI') ? 'selected' : null }, v.label)));
+  const siren = h('input', { type: 'text', id: 's-siren', maxlength: '9', value: d.siren || '', placeholder: '9 chiffres' });
+  const conjoint = h('input', { type: 'checkbox', id: 's-conjoint', checked: d.conjointCollaborateur ? 'checked' : null });
+  const avancee = h('textarea', { id: 's-avancee', rows: '3', placeholder: '{"entreprise . zone": "ZRR"} — toute règle publicodes du modèle officiel', style: 'width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:8px' }, d.situationAvancee || '');
 
   const form = panel('Paramètres de la simulation',
     'Source « API officielle » : requête en direct au moteur publicodes de mon-entreprise.urssaf.fr (toutes les options réglementaires). « Moteur local » : barèmes embarqués, fonctionne hors ligne.',
@@ -35,7 +41,13 @@ export function renderSimulateur(container, onChange) {
       h('div', { class: 'field' }, h('label', {}, 'Nature de l’activité'), activite),
       h('div', { class: 'field' }, h('label', {}, 'Imposition'), imposition),
       h('div', { class: 'field' }, h('label', {}, 'Date de création de l’entreprise'), dateCreation),
-      h('div', { class: 'field' }, h('label', {}, 'Bénéficiaire ACRE'), acre)));
+      h('div', { class: 'field' }, h('label', {}, 'Charges professionnelles annuelles (€)'), charges),
+      h('div', { class: 'field' }, h('label', {}, 'Catégorie juridique'), catJur),
+      h('div', { class: 'field' }, h('label', {}, 'SIREN'), siren),
+      h('div', { class: 'field' }, h('label', {}, 'Conjoint collaborateur'), conjoint)),
+    h('details', { style: 'margin-top:14px' },
+      h('summary', { class: 'muted', style: 'cursor:pointer' }, 'Situation avancée (JSON publicodes — toutes les règles du modèle officiel : zone ZRR, alsace-moselle, saisonnière, RSA… )'),
+      avancee));
 
   const resultats = h('div', {});
   container.append(form, resultats);
@@ -47,12 +59,26 @@ export function renderSimulateur(container, onChange) {
       imposition: imposition.value,
       dateCreation: dateCreation.value ? `${dateCreation.value.split('-').reverse().join('/')}` : null,
       acre: acre.checked,
+      charges: charges.value === '' ? null : parseFloat(charges.value) || 0,
+      categorieJuridique: catJur.value,
+      siren: siren.value.trim(),
+      conjointCollaborateur: conjoint.checked,
+      situationAvancee: avancee.value.trim(),
     };
   }
 
   async function lancer() {
     const inputs = lireInputs();
-    majDossier(d.id, { revenu: inputs.chiffreAffaires, activite: inputs.activite, imposition: inputs.imposition, dateCreation: dateCreation.value, acre: inputs.acre });
+    if (inputs.situationAvancee) {
+      try { JSON.parse(inputs.situationAvancee); } catch (e) {
+        toast(`Situation avancée invalide (JSON) : ${e.message}`, 'error');
+        return;
+      }
+    }
+    majDossier(d.id, { revenu: inputs.chiffreAffaires, activite: inputs.activite, imposition: inputs.imposition, dateCreation: dateCreation.value, acre: inputs.acre, charges: inputs.charges, categorieJuridique: inputs.categorieJuridique, conjointCollaborateur: inputs.conjointCollaborateur, situationAvancee: inputs.situationAvancee });
+    if (source === 'local' && d.anneeRevision >= 2026) {
+      toast('Attention : le moteur local embarque les barèmes 2025 (avant la réforme de l’assiette 2026). Préférez l’API officielle pour 2026.', 'error');
+    }
     resultats.replaceChildren(alert('Calcul en cours…', 'info'));
 
     let res;
@@ -76,9 +102,10 @@ export function renderSimulateur(container, onChange) {
     const tauxEffectif = inputs.chiffreAffaires > 0 ? total / inputs.chiffreAffaires : 0;
 
     const cards = h('div', { class: 'cards' },
-      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Total annuel'), h('div', { class: 'value' }, fmtEUR(total)), h('div', { class: 'sub' }, res.source === 'api' ? 'API officielle URSSAF' : 'Moteur local')),
+      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Total annuel'), h('div', { class: 'value' }, fmtEUR(total)), h('div', { class: 'sub' }, res.source === 'api' ? 'API officielle URSSAF' : 'Moteur local (barèmes 2025)')),
       h('div', { class: 'card' }, h('div', { class: 'label' }, 'Mensualisé'), h('div', { class: 'value' }, fmtEUR(mensuel))),
-      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Taux effectif'), h('div', { class: 'value' }, fmtTaux(tauxEffectif))));
+      h('div', { class: 'card' }, h('div', { class: 'label' }, 'Taux effectif'), h('div', { class: 'value' }, fmtTaux(tauxEffectif))),
+      ...(res.infos || []).map((i) => h('div', { class: 'card' }, h('div', { class: 'label' }, i.nature), h('div', { class: 'value', style: 'font-size:18px' }, fmtEUR(i.montant)))));
 
     const rows = res.lignes.map((l) => ({
       nature: l.nature,
