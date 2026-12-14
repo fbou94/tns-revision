@@ -5,15 +5,17 @@ travailleurs non salariés (TNS) et automatiser la révision comptable annuelle.
 
 ## Fonctionnalités
 
-- **Simulateur de cotisations TNS 100 % API officielle URSSAF (aucun moteur local)** :
-  `mon-entreprise.urssaf.fr/api/v1/modeles/ti/evaluate` (moteur publicodes `modele-ti`).
+- **Simulateur de cotisations TNS par le moteur officiel URSSAF embarqué** : publicodes +
+  `modele-ti` (le paquet de règles officiel, identique à celui servi par l'API REST
+  mon-entreprise.urssaf.fr) chargé via CDN et exécuté dans le navigateur — **aucun appel
+  réseau, donc plus de 429/rate limit ni de CORS**. La REST API (`api/v1/modeles/ti/evaluate`)
+  reste disponible dans `js/api-officielle.js`.
   Options : chiffre d'affaires, charges professionnelles, nature d'activité
-  (commerciale/artisanale/libérale), imposition (IR/IS), catégorie juridique (EI/EURL), SIREN,
+  (commerciale/artisanale/libérale), imposition (IR/IS — à l'IS, saisie de la rémunération
+  totale du dirigeant avec assistant net → brut social), catégorie juridique (EI/EURL), SIREN,
   date de création, ACRE, conjoint collaborateur, plus **situation avancée JSON** pour toute
   autre règle du modèle officiel (zone ZRR, alsace-moselle, saisonnière, RSA, etc.).
-  En cas d'erreur API (ex. 429), l'erreur est affichée telle quelle et **aucune estimation
-  locale** n'est produite ; les résultats sont mis en cache (localStorage). La réforme de
-  l'assiette 2026 (décret n° 2024-688) rend cette API indispensable.
+  Résultats mis en cache (localStorage).
 - **Analyse d'échéanciers URSSAF en PDF** par extraction de texte (pdf.js, sans OCR ni IA) :
   classement par nature et par année de rattachement (N, N-1).
 - **Rapprochement comptabilité Tiime** (saisie manuelle des provisions 486 et règlements

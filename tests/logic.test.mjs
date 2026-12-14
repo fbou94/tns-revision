@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { echeancierPrevisionnel } from '../js/moteur.js';
 import { parseEcheancierTexte, parseMontant, detecterNature } from '../js/view-echeancier.js';
 import { construireSituation, parserReponseApi, simulerViaApi, corrigerTotale, EXPRESSIONS } from '../js/api-officielle.js';
+import { parserResultatsMoteur } from '../js/moteur-officiel.js';
 
 test('échéancier trimestriel = 4 prélèvements dont le total == cotisations', () => {
   const ech = echeancierPrevisionnel(10000.01, 2026);
@@ -124,6 +125,16 @@ test('corrigerTotale ajuste la rémunération totale vers le net cible', () => {
   assert.equal(corrigerTotale(58000, 40000, 45000), 63000);
   assert.equal(corrigerTotale(58000, 45000, 45000), 58000);
   assert.equal(corrigerTotale(1000, 2000, 0), 0);
+});
+
+test('parserResultatsMoteur sépare total, lignes et infos', () => {
+  const valeurs = EXPRESSIONS.map((e, i) => (i + 1) * 100);
+  const r = parserResultatsMoteur(valeurs);
+  assert.equal(r.total, 100);
+  assert.equal(r.source, 'moteur-officiel');
+  assert.equal(r.infos.length, 4);
+  assert.equal(r.lignes[0].nature, 'Maladie-maternité');
+  assert.equal(r.lignes[0].montant, 200);
 });
 
 test('simulerViaApi réessaie après un 429 puis réussit', async () => {
