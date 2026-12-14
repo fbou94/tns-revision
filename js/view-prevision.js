@@ -1,5 +1,6 @@
 import { h, panel, table, empty } from './ui.js';
 import { getDossierActif, majDossier } from './store.js';
+import { renderDossierActif } from './view-dossiers.js';
 import { calculerCotisations, echeancierPrevisionnel, REGIMES, fmtEUR } from './moteur.js';
 
 export function renderPrevision(container, onChange) {
@@ -42,7 +43,7 @@ export function renderPrevision(container, onChange) {
     resultats.replaceChildren(
       panel(`Cotisations prévisionnelles ${anneeN1}`, `Revenu prévisionnel ${fmtEUR(res.revenu)} — total annuel estimé.`,
         table([{ key: 'label', label: 'Échéance de prélèvement' }, { key: 'montant', label: 'Cotisations du trimestre', num: true }, { key: 'cumul', label: 'Cumulé', num: true }], rows)));
-    onChange();
+    renderDossierActif();
   }
   lancer();
 }
